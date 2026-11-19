@@ -226,6 +226,15 @@ CLI_ARCH=amd64
 CILIUM_VERSION=1.20.2
 ```
 
+## Ubuntu 26.04 temporary bug fixes
+
+Temporary workaround for https://github.com/containerd/containerd/issues/14485
+
+```shell {.ci}
+echo kernel.apparmor_restrict_unprivileged_unconfined = 0 | sudo tee /etc/sysctl.d/90-apparmor-container-fix.conf
+sudo sysctl --system
+```
+
 ## Kubernetes Cluster (K3s)
 At this point, we're ready to install [K3s](https://k3s.io/), a lightweight Kubernetes cluster distribution. You should have a target VM running Ubuntu 24.04 on your local host machine (or maybe remotely) accessible via your chosen command line tool.
 
