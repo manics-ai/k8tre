@@ -53,8 +53,15 @@ spec:
               protocol: TCP
             - port: "988"
               protocol: TCP
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
             - port: "53"
               protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
     # Allow Private Google Access VIPs (private.googleapis.com, Artifact Registry / GCS)
     - toCIDR:
         - 199.36.153.8/30
