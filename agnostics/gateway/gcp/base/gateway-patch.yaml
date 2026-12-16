@@ -1,18 +1,4 @@
-# Use GKE Global External Application Load Balancer with GCP Certificate Manager
-# Certificate Map provisioned by k8tre-gcp.
-# Note: IP access restriction should be enforced via Cloud Armor (GCPBackendPolicy).
+# Run internal-gateway as a Cilium NodePort Gateway fronted by external-gateway
 - op: replace
   path: /spec/gatewayClassName
-  value: gke-l7-global-external-managed
-- op: remove
-  path: /metadata/annotations/cert-manager.io~1cluster-issuer
-- op: add
-  path: /metadata/annotations/networking.gke.io~1certmap
-  value: "${CERTMAP_NAME}"
-- op: remove
-  path: /spec/listeners/1/tls
-- op: add
-  path: /spec/addresses
-  value:
-    - type: NamedAddress
-      value: "${GATEWAY_IP_NAME}"
+  value: nodeport-gateway-class

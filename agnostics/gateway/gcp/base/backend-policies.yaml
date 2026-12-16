@@ -1,0 +1,39 @@
+# Single Cloud Armor IP allowlist + WebSocket timeout policy for all K8TRE apps
+# (applied to Cilium's internal-gateway Service behind external-gateway)
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: internal-gateway-backend-policy
+  namespace: gateway
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+    timeoutSec: 3600
+  targetRef:
+    group: ""
+    kind: Service
+    name: cilium-gateway-internal-gateway
+---
+# Health check Cilium's internal-gateway via gw-echo (returns HTTP 200 on /)
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: internal-gateway-healthcheck
+  namespace: gateway
+spec:
+  default:
+    checkIntervalSec: 10
+    timeoutSec: 5
+    healthyThreshold: 2
+    unhealthyThreshold: 3
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        host: "gw.${DOMAIN}"
+        requestPath: "/"
+  targetRef:
+    group: ""
+    kind: Service
+    name: cilium-gateway-internal-gateway

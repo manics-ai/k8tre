@@ -47,6 +47,8 @@ spec:
               value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"certmap-name\"}}{{$v}}{{end}}{{end}}"
             - name: GATEWAY_IP_NAME
               value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"gateway-ip-name\"}}{{$v}}{{end}}{{end}}"
+            - name: SECURITY_POLICY_NAME
+              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"security-policy-name\"}}{{$v}}{{end}}{{end}}"
       destination:
         server: "{{.server}}"
         namespace: "{{index .path.segments 1}}"
