@@ -19,6 +19,10 @@ spec:
                 matchLabels:
                   environment: "{{index .path.segments 4}}"
                   external-dns: "{{index .path.segments 2}}"
+                matchExpressions:
+                  - key: skip-external-dns
+                    operator: NotIn
+                    values: ["true"]
   template:
     metadata:
       name: "{{index .path.segments 1}}-{{.nameNormalized}}"
@@ -40,6 +44,8 @@ spec:
               value: "{{index .metadata.labels \"external-domain\"}}"
             - name: REGION
               value: "{{index .metadata.labels \"region\"}}"
+            - name: PROJECT_ID
+              value: "{{if hasKey .metadata.labels \"project-id\"}}{{index .metadata.labels \"project-id\"}}{{end}}"
       destination:
         server: "{{.server}}"
         namespace: "{{index .path.segments 1}}"

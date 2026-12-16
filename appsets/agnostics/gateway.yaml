@@ -43,6 +43,8 @@ spec:
               value: "{{index .path.segments 4}}"
             - name: DOMAIN
               value: "{{index .metadata.labels \"external-domain\"}}"
+            - name: CERTMAP_NAME
+              value: "{{if hasKey .metadata.labels \"certmap-name\"}}{{index .metadata.labels \"certmap-name\"}}{{end}}"
       destination:
         server: "{{.server}}"
         namespace: "{{index .path.segments 1}}"

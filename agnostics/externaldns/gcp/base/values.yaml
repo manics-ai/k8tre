@@ -1,0 +1,30 @@
+provider:
+  name: google
+
+extraArgs:
+  - --google-project=${PROJECT_ID}
+  # Omit --google-zone-visibility so both public and private Cloud DNS zones
+  # matching domainFilters are updated (add --google-zone-visibility=public or
+  # private to restrict to a single visibility).
+
+domainFilters:
+  - ${DOMAIN}
+
+serviceAccount:
+  create: true
+  # Must match the direct KSA IAM binding in k8tre-gcp (externaldns/externaldns-sa)
+  name: externaldns-sa
+
+sources:
+  - gateway-httproute
+  - service
+
+rbac:
+  create: true
+  additionalPermissions:
+    - apiGroups: ["gateway.networking.k8s.io"]
+      resources: ["httproutes", "grpcroutes", "gateways"]
+      verbs: ["get", "watch", "list"]
+
+policy: sync
+txtOwnerId: externaldns
