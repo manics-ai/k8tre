@@ -10,51 +10,8 @@
 # - Alternative: front Cilium's internal-gateway with a lightweight in-cluster reverse proxy
 #   Deployment (which has real Pod endpoints for GKE NEGs) so a single GCPBackendPolicy and
 #   HealthCheckPolicy cover all apps fail-closed, at the cost of an extra proxy hop.
-
-# Ensure target namespaces exist before cross-namespace policies sync.
-# Prune=false prevents Argo CD from deleting app namespaces if gateway is pruned.
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: backend
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: cr8tor
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: gitea
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: jupyterhub
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: keycloak
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
----
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: observability
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false
+# - Cross-namespace policies use sync-wave "1" so Gateway/internal-gateway (wave 0) is always
+#   created first, and Argo CD retries wave 1 until the app Applications create their namespaces.
 
 ######################################################################
 # GCPBackendPolicy (Cloud Armor IP allowlist + WebSocket timeouts)
@@ -78,6 +35,8 @@ kind: GCPBackendPolicy
 metadata:
   name: portal-backend-policy
   namespace: backend
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -91,6 +50,8 @@ kind: GCPBackendPolicy
 metadata:
   name: cr8tor-approval-backend-policy
   namespace: cr8tor
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -104,6 +65,8 @@ kind: GCPBackendPolicy
 metadata:
   name: gitea-http-backend-policy
   namespace: gitea
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -117,6 +80,8 @@ kind: GCPBackendPolicy
 metadata:
   name: guacamole-auth-proxy-backend-policy
   namespace: jupyterhub
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -131,6 +96,8 @@ kind: GCPBackendPolicy
 metadata:
   name: jhub-auth-proxy-backend-policy
   namespace: jupyterhub
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -145,6 +112,8 @@ kind: GCPBackendPolicy
 metadata:
   name: keycloak-backend-policy
   namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -158,6 +127,8 @@ kind: GCPBackendPolicy
 metadata:
   name: grafana-backend-policy
   namespace: observability
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -175,6 +146,8 @@ kind: HealthCheckPolicy
 metadata:
   name: guacamole-auth-proxy-healthcheck
   namespace: jupyterhub
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
@@ -192,6 +165,8 @@ kind: HealthCheckPolicy
 metadata:
   name: jhub-auth-proxy-healthcheck
   namespace: jupyterhub
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
@@ -209,6 +184,8 @@ kind: HealthCheckPolicy
 metadata:
   name: gitea-http-healthcheck
   namespace: gitea
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
@@ -226,6 +203,8 @@ kind: HealthCheckPolicy
 metadata:
   name: grafana-healthcheck
   namespace: observability
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
@@ -243,6 +222,8 @@ kind: HealthCheckPolicy
 metadata:
   name: keycloak-healthcheck
   namespace: keycloak
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
@@ -259,6 +240,8 @@ kind: HealthCheckPolicy
 metadata:
   name: cr8tor-approval-healthcheck
   namespace: cr8tor
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
 spec:
   default:
     config:
