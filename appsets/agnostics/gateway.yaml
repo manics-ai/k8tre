@@ -44,7 +44,7 @@ spec:
             - name: DOMAIN
               value: "{{index .metadata.labels \"external-domain\"}}"
             - name: CERTMAP_NAME
-              value: "{{if hasKey .metadata.labels \"certmap-name\"}}{{index .metadata.labels \"certmap-name\"}}{{end}}"
+              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"certmap-name\"}}{{$v}}{{end}}{{end}}"
       destination:
         server: "{{.server}}"
         namespace: "{{index .path.segments 1}}"
