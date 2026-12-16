@@ -1,5 +1,0 @@
-# Attach HTTP->HTTPS redirect to external-gateway so external-gateway->internal-gateway
-# plain HTTP forwarding does not loop
-- op: replace
-  path: /spec/parentRefs/0/name
-  value: external-gateway

@@ -1,11 +1,122 @@
-# Single Cloud Armor IP allowlist + WebSocket timeout policy for all K8TRE apps
-# (applied to Cilium's internal-gateway Service behind external-gateway)
+# Per-Service Cloud Armor IP allowlist (GCPBackendPolicy) and health checks (HealthCheckPolicy)
+# for direct GKE Gateway routing (gke-l7-global-external-managed).
+#
+# Trade-offs:
+# - GCP attaches Cloud Armor policies to individual BackendServices (one per K8s Service),
+#   not globally on the Gateway. Every Gateway-exposed Service MUST have a GCPBackendPolicy
+#   here, or it will be publicly reachable without the IP allowlist.
+# - GKE Gateway defaults to HTTP GET / expecting 200 OK; Services that redirect or require
+#   auth on / need an explicit HealthCheckPolicy here to avoid 503 ("no healthy upstream").
+# - Alternative: front Cilium's internal-gateway with a lightweight in-cluster reverse proxy
+#   Deployment (which has real Pod endpoints for GKE NEGs) so a single GCPBackendPolicy and
+#   HealthCheckPolicy cover all apps fail-closed, at the cost of an extra proxy hop.
+
+# Ensure target namespaces exist before cross-namespace policies sync.
+# Prune=false prevents Argo CD from deleting app namespaces if gateway is pruned.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: backend
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cr8tor
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gitea
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jupyterhub
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: keycloak
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+
+######################################################################
+# GCPBackendPolicy (Cloud Armor IP allowlist + WebSocket timeouts)
+######################################################################
 ---
 apiVersion: networking.gke.io/v1
 kind: GCPBackendPolicy
 metadata:
-  name: internal-gateway-backend-policy
+  name: gw-echo-backend-policy
   namespace: gateway
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: gw-echo
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: portal-backend-policy
+  namespace: backend
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: portal
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: cr8tor-approval-backend-policy
+  namespace: cr8tor
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: cr8tor-approval
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: gitea-http-backend-policy
+  namespace: gitea
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: gitea-http
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: guacamole-auth-proxy-backend-policy
+  namespace: jupyterhub
 spec:
   default:
     securityPolicy: "${SECURITY_POLICY_NAME}"
@@ -13,27 +124,148 @@ spec:
   targetRef:
     group: ""
     kind: Service
-    name: cilium-gateway-internal-gateway
+    name: guacamole-auth-proxy
 ---
-# Health check Cilium's internal-gateway via gw-echo (returns HTTP 200 on /)
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: jhub-auth-proxy-backend-policy
+  namespace: jupyterhub
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+    timeoutSec: 3600
+  targetRef:
+    group: ""
+    kind: Service
+    name: jhub-auth-proxy
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: keycloak-backend-policy
+  namespace: keycloak
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: keycloak-keycloakx-http
+---
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: grafana-backend-policy
+  namespace: observability
+spec:
+  default:
+    securityPolicy: "${SECURITY_POLICY_NAME}"
+  targetRef:
+    group: ""
+    kind: Service
+    name: prometheus-community-grafana
+
+######################################################################
+# HealthCheckPolicy (for backends that don't return HTTP 200 on /)
+######################################################################
+---
 apiVersion: networking.gke.io/v1
 kind: HealthCheckPolicy
 metadata:
-  name: internal-gateway-healthcheck
-  namespace: gateway
+  name: guacamole-auth-proxy-healthcheck
+  namespace: jupyterhub
 spec:
   default:
-    checkIntervalSec: 10
-    timeoutSec: 5
-    healthyThreshold: 2
-    unhealthyThreshold: 3
     config:
       type: HTTP
       httpHealthCheck:
         portSpecification: USE_SERVING_PORT
-        host: "gw.${DOMAIN}"
-        requestPath: "/"
+        requestPath: /health
   targetRef:
     group: ""
     kind: Service
-    name: cilium-gateway-internal-gateway
+    name: guacamole-auth-proxy
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: jhub-auth-proxy-healthcheck
+  namespace: jupyterhub
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        requestPath: /health
+  targetRef:
+    group: ""
+    kind: Service
+    name: jhub-auth-proxy
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: gitea-http-healthcheck
+  namespace: gitea
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        requestPath: /api/healthz
+  targetRef:
+    group: ""
+    kind: Service
+    name: gitea-http
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: grafana-healthcheck
+  namespace: observability
+spec:
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+        requestPath: /api/health
+  targetRef:
+    group: ""
+    kind: Service
+    name: prometheus-community-grafana
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: keycloak-healthcheck
+  namespace: keycloak
+spec:
+  default:
+    config:
+      type: TCP
+      tcpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+  targetRef:
+    group: ""
+    kind: Service
+    name: keycloak-keycloakx-http
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: cr8tor-approval-healthcheck
+  namespace: cr8tor
+spec:
+  default:
+    config:
+      type: TCP
+      tcpHealthCheck:
+        portSpecification: USE_SERVING_PORT
+  targetRef:
+    group: ""
+    kind: Service
+    name: cr8tor-approval

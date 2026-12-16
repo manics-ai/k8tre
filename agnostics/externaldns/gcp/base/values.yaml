@@ -3,8 +3,6 @@ provider:
 
 extraArgs:
   - --google-project=${PROJECT_ID}
-  # Only publish DNS records from external-gateway (not Cilium's NodePort internal-gateway)
-  - --gateway-label-filter=app.kubernetes.io/component=external-gateway
   # Omit --google-zone-visibility so both public and private Cloud DNS zones
   # matching domainFilters are updated (add --google-zone-visibility=public or
   # private to restrict to a single visibility).

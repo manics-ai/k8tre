@@ -1,4 +1,28 @@
-# Run internal-gateway as a Cilium NodePort Gateway fronted by external-gateway
+# Use GKE Global External Application Load Balancer directly on internal-gateway
+# with GCP Certificate Manager (CertMap) and a static PREMIUM global IP.
+#
+# Architecture trade-offs (Direct GKE Gateway vs. Proxy Service fronting Cilium Gateway):
+# - GKE Gateway API (gke-l7-global-external-managed) is required to terminate Google-managed
+#   certificates via Certificate Manager (private keys are non-exportable) and to enforce
+#   Cloud Armor L7 IP allowlists.
+# - GKE Gateway API only supports Container-Native Load Balancing (NEGs backed by real Pod
+#   endpoints) and cannot route directly to Cilium's selectorless NodePort Gateway Service.
+# - Direct GKE Gateway avoids an extra in-cluster proxy Deployment hop (ALB -> App Pods),
+#   at the cost of maintaining per-Service GCPBackendPolicy (Cloud Armor) and
+#   HealthCheckPolicy resources in backend-policies.yaml. Any new HTTPRoute MUST have a
+#   matching GCPBackendPolicy added there, or it will bypass the IP allowlist.
 - op: replace
   path: /spec/gatewayClassName
-  value: nodeport-gateway-class
+  value: gke-l7-global-external-managed
+- op: remove
+  path: /metadata/annotations/cert-manager.io~1cluster-issuer
+- op: add
+  path: /metadata/annotations/networking.gke.io~1certmap
+  value: "${CERTMAP_NAME}"
+- op: remove
+  path: /spec/listeners/1/tls
+- op: add
+  path: /spec/addresses
+  value:
+    - type: NamedAddress
+      value: "${GATEWAY_IP_NAME}"
