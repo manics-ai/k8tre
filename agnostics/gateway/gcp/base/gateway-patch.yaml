@@ -11,3 +11,8 @@
   value: "${CERTMAP_NAME}"
 - op: remove
   path: /spec/listeners/1/tls
+- op: add
+  path: /spec/addresses
+  value:
+    - type: NamedAddress
+      value: "${GATEWAY_IP_NAME}"

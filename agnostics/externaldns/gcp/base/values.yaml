@@ -18,6 +18,7 @@ serviceAccount:
 sources:
   - gateway-httproute
   - service
+  - pod
 
 rbac:
   create: true
