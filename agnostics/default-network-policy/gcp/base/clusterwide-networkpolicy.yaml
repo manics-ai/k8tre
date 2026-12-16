@@ -1,0 +1,97 @@
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: allow-all-selected-namespaces
+spec:
+  # Selects all pods in kube-system (gke-metadata-server, cilium, CSI drivers, etc.)
+  endpointSelector:
+    matchExpressions:
+      - key: "k8s:io.kubernetes.pod.namespace"
+        operator: In
+        values:
+          - kube-system
+  ingress:
+    - fromEntities:
+        - all
+  egress:
+    - toEntities:
+        - all
+
+---
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: k8tre-default-network-policy
+spec:
+  # Every pod except project-namespaces
+  # This is in addition to CiliumClusterwideNetworkPolicy/allow-pod-to-pod-via-gateway
+  description: Allow access to GCP VPC, GKE metadata/Cloud DNS, Google APIs, and local domains
+  endpointSelector:
+    matchExpressions:
+      - key: io.cilium.k8s.namespace.labels.k8tre.io/resource-type
+        operator: NotIn
+        values:
+          - project-namespace
+
+  egress:
+    # Allow traffic to VPC, pod, and service CIDRs
+    - toCIDR:
+        - 10.0.0.0/8
+    # Allow GKE Workload Identity metadata server (169.254.169.254:80 / host gke-metadata-server)
+    - toCIDR:
+        - 169.254.169.254/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "988"
+              protocol: TCP
+            - port: "53"
+              protocol: ANY
+    # Allow Private Google Access VIPs (private.googleapis.com, Artifact Registry / GCS)
+    - toCIDR:
+        - 199.36.153.8/30
+        - 34.126.0.0/18
+    # Allow Google APIs and local domain via Cilium FQDN policy
+    - toFQDNs:
+        - matchPattern: "**.googleapis.com"
+        - matchPattern: "**.${DOMAIN}"
+    # Allow GKE Cloud DNS (169.254.169.254:53) and force DNS inspection via Cilium for toFQDNs
+    - toCIDR:
+        - 169.254.169.254/32
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # Also allow kube-dns if present
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - cluster
+        - kube-apiserver
+  ingress:
+    - fromEntities:
+        - cluster
+    # Allow GCP Load Balancer health check probes
+    - fromCIDR:
+        - 130.211.0.0/22
+        - 35.191.0.0/16
