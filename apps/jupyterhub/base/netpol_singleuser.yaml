@@ -42,8 +42,9 @@ spec:
               protocol: TCP
             - port: "8443"
               protocol: TCP
-    # Allow access to metadata server
+    # Allow access to metadata server and GKE Cloud DNS / NodeLocal DNSCache
     - toCIDR:
+        - 169.254.20.10/32
         - 169.254.169.254/32
       toPorts:
         - ports:

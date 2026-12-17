@@ -70,8 +70,9 @@ spec:
     - toFQDNs:
         - matchPattern: "**.googleapis.com"
         - matchPattern: "**.${DOMAIN}"
-    # Allow GKE Cloud DNS (169.254.169.254:53) and force DNS inspection via Cilium for toFQDNs
+    # Allow GKE Cloud DNS (169.254.20.10:53, 169.254.169.254:53) and force DNS inspection via Cilium for toFQDNs
     - toCIDR:
+        - 169.254.20.10/32
         - 169.254.169.254/32
       toPorts:
         - ports:
