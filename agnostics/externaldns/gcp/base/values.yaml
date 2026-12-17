@@ -3,9 +3,11 @@ provider:
 
 extraArgs:
   - --google-project=${PROJECT_ID}
-  # Omit --google-zone-visibility so both public and private Cloud DNS zones
-  # matching domainFilters are updated (add --google-zone-visibility=public or
-  # private to restrict to a single visibility).
+  # Only manage the private Cloud DNS zone (public wildcard DNS pointing to the
+  # static external Gateway IP is managed externally)
+  - --google-zone-visibility=private
+  # Only publish internal-gateway's VPC-internal IP (not external-gateway's public IP)
+  - --gateway-label-filter=app.kubernetes.io/component=gateway
 
 domainFilters:
   - ${DOMAIN}

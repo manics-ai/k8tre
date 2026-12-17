@@ -1,0 +1,56 @@
+# Outer GKE Global External Application Load Balancer fronting Cilium's internal-gateway
+# via gateway-proxy. Provides Google-managed TLS (Certificate Manager), static global IP,
+# and a single fail-closed Cloud Armor IP allowlist for all K8TRE apps.
+# Public wildcard DNS (*.${DOMAIN} -> static global IP) is managed externally.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: external-gateway
+  namespace: gateway
+  labels:
+    app.kubernetes.io/name: cluster-ingress
+    app.kubernetes.io/component: external-gateway
+  annotations:
+    networking.gke.io/certmap: "${CERTMAP_NAME}"
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: "${GATEWAY_IP_NAME}"
+  listeners:
+    - name: http
+      hostname: "*.${DOMAIN}"
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Same
+    - name: https
+      hostname: "*.${DOMAIN}"
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: external-to-internal-gateway
+  namespace: gateway
+spec:
+  parentRefs:
+    - name: external-gateway
+      namespace: gateway
+      sectionName: https
+  hostnames:
+    - "*.${DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: gateway-proxy
+          port: 80

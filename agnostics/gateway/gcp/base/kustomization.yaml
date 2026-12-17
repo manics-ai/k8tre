@@ -3,6 +3,8 @@ kind: Kustomization
 
 resources:
   - ../../base
+  - gateway-proxy.yaml
+  - external-gateway.yaml
   - backend-policies.yaml
 
 patches:
@@ -10,3 +12,7 @@ patches:
     target:
       kind: Gateway
       name: internal-gateway
+  - path: http-redirect-patch.yaml
+    target:
+      kind: HTTPRoute
+      name: http-to-https-redirect

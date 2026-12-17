@@ -1,0 +1,5 @@
+# Attach HTTP->HTTPS redirect to external-gateway so gateway-proxy -> internal-gateway:80
+# plain HTTP forwarding does not loop
+- op: replace
+  path: /spec/parentRefs/0/name
+  value: external-gateway
