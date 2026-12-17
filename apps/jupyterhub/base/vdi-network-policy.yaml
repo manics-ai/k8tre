@@ -10,7 +10,8 @@ spec:
 
   # Default deny all egress
   egress:
-    # Allow DNS resolution
+    # Allow DNS resolution (kube-dns and GKE Cloud DNS at 169.254.169.254:53)
+    # rules.dns is required so Cilium's DNS proxy populates toFQDNs ("*.${DOMAIN}")
     - toEndpoints:
       - matchLabels:
           k8s:io.kubernetes.pod.namespace: kube-system
@@ -21,6 +22,27 @@ spec:
           protocol: UDP
         - port: "53"
           protocol: TCP
+        rules:
+          dns:
+          - matchPattern: "*"
+    - toCIDR:
+      - 169.254.169.254/32
+      toPorts:
+      - ports:
+        - port: "53"
+          protocol: ANY
+        rules:
+          dns:
+          - matchPattern: "*"
+    - toEntities:
+      - host
+      toPorts:
+      - ports:
+        - port: "53"
+          protocol: ANY
+        rules:
+          dns:
+          - matchPattern: "*"
 
     # Allow access to JupyterHub
     - toEndpoints:
