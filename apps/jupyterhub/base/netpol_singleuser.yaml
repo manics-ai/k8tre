@@ -52,6 +52,14 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
     # Allow access to CoreDNS and kube-system DNS
     - toEndpoints:
         - matchLabels:
