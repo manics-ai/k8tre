@@ -1,9 +1,26 @@
-# Keep internal-gateway on Cilium (gatewayClassName: cilium, k8tre-ca TLS) with a
-# VPC-internal GCP LoadBalancer IP. External-DNS writes internal A records to the
-# private Cloud DNS zone pointing here so all pod-to-pod HTTPS traffic stays inside
-# the VPC and trusts k8tre-ca via trust-manager's k8tre-ca-bundle.
+# Single Cilium Gateway backed by a GKE Regional External Passthrough NLB (STANDARD tier)
+# with a static regional IP and loadBalancerSourceRanges IP allowlist.
+#
+# - External traffic reaches the static regional IP (wildcard public DNS managed externally).
+# - Intra-cluster pods resolve *.${DOMAIN} via private Cloud DNS (external-dns) to this IP;
+#   Cilium kubeProxyReplacement intercepts the LoadBalancer Service IP in eBPF on the node
+#   so pod-to-pod traffic never leaves the cluster.
+# - TLS terminates in Cilium using gateway/gw-tls (cert-manager k8tre-ca by default; to use
+#   an externally issued cert from GCP Secret Manager via ExternalSecret, uncomment
+#   gw-tls-external-secret.yaml in kustomization.yaml and uncomment the annotation removal below).
+- op: replace
+  path: /spec/gatewayClassName
+  value: cilium-lb-gateway-class
 - op: add
   path: /spec/infrastructure
   value:
     annotations:
-      networking.gke.io/load-balancer-type: "Internal"
+      cloud.google.com/network-tier: "Standard"
+- op: add
+  path: /spec/addresses
+  value:
+    - type: IPAddress
+      value: "${GATEWAY_IP}"
+# Uncomment when managing gateway/gw-tls via gw-tls-external-secret.yaml instead of cert-manager:
+# - op: remove
+#   path: /metadata/annotations/cert-manager.io~1cluster-issuer

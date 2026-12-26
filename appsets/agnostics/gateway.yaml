@@ -43,12 +43,10 @@ spec:
               value: "{{index .path.segments 4}}"
             - name: DOMAIN
               value: "{{index .metadata.labels \"external-domain\"}}"
-            - name: CERTMAP_NAME
-              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"certmap-name\"}}{{$v}}{{end}}{{end}}"
-            - name: GATEWAY_IP_NAME
-              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"gateway-ip-name\"}}{{$v}}{{end}}{{end}}"
-            - name: SECURITY_POLICY_NAME
-              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"security-policy-name\"}}{{$v}}{{end}}{{end}}"
+            - name: GATEWAY_IP
+              value: "{{range $k, $v := .metadata.labels}}{{if eq $k \"gateway-ip\"}}{{$v}}{{end}}{{end}}"
+            - name: GATEWAY_ALLOWED_CIDRS
+              value: "{{range $k, $v := .metadata.annotations}}{{if eq $k \"gateway-allowed-cidrs\"}}{{$v}}{{end}}{{end}}"
       destination:
         server: "{{.server}}"
         namespace: "{{index .path.segments 1}}"
