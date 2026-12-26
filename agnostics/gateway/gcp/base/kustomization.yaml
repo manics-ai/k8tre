@@ -4,8 +4,7 @@ kind: Kustomization
 resources:
   - ../../base
   - gateway-class-lb.yaml
-  # Uncomment to fetch gateway/gw-tls from GCP Secret Manager (e.g. lego DNS-PERSIST-01):
-  # - gw-tls-external-secret.yaml
+  - gw-tls-external-secret.yaml
 
 patches:
   - path: gateway-patch.yaml

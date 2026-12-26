@@ -37,9 +37,10 @@
   - Patches `spec.infrastructure.annotations["cloud.google.com/network-tier"]: "Standard"` and `spec.addresses` (`type: IPAddress`, `${GATEWAY_IP}`) pointing to a regional `STANDARD` static IP (`google_compute_address.gateway` in `../k8tre-gcp/services.tf`).
   - Public wildcard DNS (`*.<domain>` → `${GATEWAY_IP}`) is managed externally.
   - Because `cmp-plugin` uses `sed` and CIDRs contain `/`, `GATEWAY_ALLOWED_CIDRS` uses `|` as the `sed` delimiter and an unquoted YAML flow sequence (`[1.2.3.4/32,...]`) passed via cluster secret annotation.
-- **TLS termination (`gateway/gw-tls`):**
-  - Terminated in Cilium Envoy. Defaults to `cert-manager` `k8tre-ca` (trusted in-cluster via `trust-manager` `k8tre-ca-bundle`).
-  - For publicly trusted wildcard certs without DNS write credentials in-cluster, `agnostics/gateway/gcp/base/gw-tls-external-secret.yaml` provides an optional `ExternalSecret` to sync `gateway-tls` (`tls.crt` + `tls.key`) from GCP Secret Manager (e.g. populated by a decoupled Google Cloud Run Job running `lego --dns-persist` against Google Trust Services).
+- **TLS termination (`gateway/gw-tls`) & in-cluster trust:**
+  - Terminated in Cilium Envoy using `gateway/gw-tls`, synced from GCP Secret Manager secret `gateway-tls` (`tls.crt` + `tls.key`) via `agnostics/gateway/gcp/base/gw-tls-external-secret.yaml` (`cert-manager.io/cluster-issuer` is removed from `internal-gateway`).
+  - `../k8tre-gcp` populates `gateway-tls` via `module "certificate"` (`var.gateway_tls_mode`): either `"selfsigned"` (ECDSA self-signed CA cert for dev/`nip.io`) or `"lego"` (decoupled Cloud Run Job + Cloud Scheduler in `../k8tre-gcp/certificate/` running `../k8tre-gcp/lego-cert-sync-image/` with `lego --dns-persist` against Google Trust Services).
+  - `gw-tls-external-secret.yaml` also mirrors `tls.crt` into `cert-manager/gateway-tls-ca` (label `k8tre.io/trust-bundle: "true"`), which `agnostics/trust-manager/base/trust-bundle.yaml` merges into `k8tre-ca-bundle` via `secret.selector` so in-cluster pods trust `selfsigned`, `googletrust-staging`, and `googletrust` prod certs automatically.
 - **Intra-cluster traffic (private Cloud DNS):**
   - `external-dns` (`agnostics/externaldns/gcp/base/values.yaml`) runs with `--google-zone-visibility=private`, `--gateway-label-filter=app.kubernetes.io/component=gateway`, and `sources: [gateway-httproute, service, pod]` (including `pod` for `dc0.ad.${DOMAIN}`).
   - With Cilium `kubeProxyReplacement: true`, pods connecting to `internal-gateway`'s `LoadBalancer` IP are intercepted in eBPF on the source node and routed directly to `cilium-envoy` — keeping all pod-to-pod HTTPS traffic inside the cluster.

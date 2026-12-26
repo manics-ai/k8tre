@@ -5,9 +5,8 @@
 # - Intra-cluster pods resolve *.${DOMAIN} via private Cloud DNS (external-dns) to this IP;
 #   Cilium kubeProxyReplacement intercepts the LoadBalancer Service IP in eBPF on the node
 #   so pod-to-pod traffic never leaves the cluster.
-# - TLS terminates in Cilium using gateway/gw-tls (cert-manager k8tre-ca by default; to use
-#   an externally issued cert from GCP Secret Manager via ExternalSecret, uncomment
-#   gw-tls-external-secret.yaml in kustomization.yaml and uncomment the annotation removal below).
+# - TLS terminates in Cilium using gateway/gw-tls synced from GCP Secret Manager ("gateway-tls")
+#   via gw-tls-external-secret.yaml (populated by ../k8tre-gcp in "selfsigned" or "lego" mode).
 - op: replace
   path: /spec/gatewayClassName
   value: cilium-lb-gateway-class
@@ -21,6 +20,5 @@
   value:
     - type: IPAddress
       value: "${GATEWAY_IP}"
-# Uncomment when managing gateway/gw-tls via gw-tls-external-secret.yaml instead of cert-manager:
-# - op: remove
-#   path: /metadata/annotations/cert-manager.io~1cluster-issuer
+- op: remove
+  path: /metadata/annotations/cert-manager.io~1cluster-issuer
