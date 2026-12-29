@@ -15,10 +15,6 @@
   value:
     annotations:
       cloud.google.com/network-tier: "Standard"
-- op: add
-  path: /spec/addresses
-  value:
-    - type: IPAddress
-      value: "${GATEWAY_IP}"
+      networking.gke.io/load-balancer-ip-addresses: "${GATEWAY_IP_NAME}"
 - op: remove
   path: /metadata/annotations/cert-manager.io~1cluster-issuer

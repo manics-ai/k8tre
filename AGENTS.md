@@ -26,7 +26,7 @@
 ## GCP / GKE Architecture (with `../k8tre-gcp`)
 
 ### Cluster Labels & Workload Identity
-- `../k8tre-gcp/apps.tf` sets cluster secret labels: `vendor=gcp`, `secret-store=gcp`, `external-dns=gcp`, `environment`, `cluster-name`, `external-domain`, `region`, `project-id`, and `gateway-ip`, plus cluster secret annotation `gateway-allowed-cidrs` (`[cidr1,cidr2]`).
+- `../k8tre-gcp/apps.tf` sets cluster secret labels: `vendor=gcp`, `secret-store=gcp`, `external-dns=gcp`, `environment`, `cluster-name`, `external-domain`, `region`, `project-id`, and `gateway-ip-name`, plus cluster secret annotation `gateway-allowed-cidrs` (`[cidr1,cidr2]`).
 - `../k8tre-gcp/k8tre-gke/serviceaccounts.tf` uses **direct Kubernetes ServiceAccount IAM bindings** via GKE Workload Identity Federation (`principal://iam.googleapis.com/.../subject/ns/<ns>/sa/<sa>`) for `external-secrets/external-secrets` and `externaldns/externaldns-sa`. No `iam.gke.io/gcp-service-account` KSA annotations are required.
 - Storage classes `rwo-default` and `rwx-default` are provisioned by `../k8tre-gcp/apps.tf` (`agnostics/storage-class/gcp/README.md` is a placeholder, matching `aws/`).
 - `cluster-autoscaler`, `loadbalancer`, `kare-dns`, and `nginx` are not needed on GKE (no `gcp/` overlays).
@@ -34,8 +34,8 @@
 ### Single Cilium L4 LoadBalancer & Private DNS (`agnostics/gateway/gcp/`, `agnostics/externaldns/gcp/`)
 - **Single `Gateway/internal-gateway` (`cilium-lb-gateway-class`):**
   - Uses a `CiliumGatewayClassConfig` (`agnostics/gateway/gcp/base/gateway-class-lb.yaml`) with `service.type: LoadBalancer` and `service.loadBalancerSourceRanges: ${GATEWAY_ALLOWED_CIDRS}` (enforced by GKE's native GCP firewall rule on both port 80 and port 443 — no Cloud Armor or `PREMIUM` network tier required).
-  - Patches `spec.infrastructure.annotations["cloud.google.com/network-tier"]: "Standard"` and `spec.addresses` (`type: IPAddress`, `${GATEWAY_IP}`) pointing to a regional `STANDARD` static IP (`google_compute_address.gateway` in `../k8tre-gcp/services.tf`).
-  - Public wildcard DNS (`*.<domain>` → `${GATEWAY_IP}`) is managed externally.
+  - Patches `spec.infrastructure.annotations["cloud.google.com/network-tier"]: "Standard"` and `spec.infrastructure.annotations["networking.gke.io/load-balancer-ip-addresses"]: "${GATEWAY_IP_NAME}"` pointing to a regional `STANDARD` static IP resource (`google_compute_address.gateway` in `../k8tre-gcp/services.tf`). Do not use `Gateway.spec.addresses` on GKE (Cilium maps it to `io.cilium/lb-ipam-ips`, which GKE's LoadBalancer controller ignores).
+  - Public wildcard DNS (`*.<domain>` → static IP) is managed externally.
   - Because `cmp-plugin` uses `sed` and CIDRs contain `/`, `GATEWAY_ALLOWED_CIDRS` uses `|` as the `sed` delimiter and an unquoted YAML flow sequence (`[1.2.3.4/32,...]`) passed via cluster secret annotation.
 - **TLS termination (`gateway/gw-tls`) & in-cluster trust:**
   - Terminated in Cilium Envoy using `gateway/gw-tls`, synced from GCP Secret Manager secret `gateway-tls` (`tls.crt` + `tls.key`) via `agnostics/gateway/gcp/base/gw-tls-external-secret.yaml` (`cert-manager.io/cluster-issuer` is removed from `internal-gateway`).
