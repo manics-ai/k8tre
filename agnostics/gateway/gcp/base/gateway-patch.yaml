@@ -14,6 +14,10 @@
   path: /spec/infrastructure
   value:
     annotations:
+      # Required on GKE < 1.37 so GKE uses the backend-service L4 controller (legacy
+      # target-pool ignores networking.gke.io/load-balancer-ip-addresses). Not needed
+      # in GKE 1.37+: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer
+      cloud.google.com/l4-rbs: "enabled"
       cloud.google.com/network-tier: "Standard"
       networking.gke.io/load-balancer-ip-addresses: "${GATEWAY_IP_NAME}"
 - op: remove
