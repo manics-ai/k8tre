@@ -1,0 +1,24 @@
+# Single Cilium Gateway backed by a GKE Regional External Passthrough NLB (STANDARD tier)
+# with a static regional IP and loadBalancerSourceRanges IP allowlist.
+#
+# - External traffic reaches the static regional IP (wildcard public DNS managed externally).
+# - Intra-cluster pods resolve *.${DOMAIN} via private Cloud DNS (external-dns) to this IP;
+#   Cilium kubeProxyReplacement intercepts the LoadBalancer Service IP in eBPF on the node
+#   so pod-to-pod traffic never leaves the cluster.
+# - TLS terminates in Cilium using gateway/gw-tls synced from GCP Secret Manager ("gateway-tls")
+#   via gw-tls-external-secret.yaml (populated by ../k8tre-gcp in "selfsigned" or "lego" mode).
+- op: replace
+  path: /spec/gatewayClassName
+  value: cilium-lb-gateway-class
+- op: add
+  path: /spec/infrastructure
+  value:
+    annotations:
+      # Required on GKE < 1.37 so GKE uses the backend-service L4 controller (legacy
+      # target-pool ignores networking.gke.io/load-balancer-ip-addresses). Not needed
+      # in GKE 1.37+: https://docs.cloud.google.com/kubernetes-engine/docs/concepts/service-load-balancer
+      cloud.google.com/l4-rbs: "enabled"
+      cloud.google.com/network-tier: "Standard"
+      networking.gke.io/load-balancer-ip-addresses: "${GATEWAY_IP_NAME}"
+- op: remove
+  path: /metadata/annotations/cert-manager.io~1cluster-issuer

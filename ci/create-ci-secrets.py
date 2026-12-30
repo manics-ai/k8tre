@@ -5,14 +5,15 @@
 #   "typer>=0.16.0",
 #   "pyyaml>=6.0.0",
 #   "boto3>=1.34.0",
+#   "google-cloud-secret-manager>=2.32.0",
 # ]
 # ///
 """
 CI Secrets Management for External Secrets Operator
 
-This script creates secrets in a backend store (Kubernetes Secrets or AWS Parameter Store)
-for use with External Secrets Operator in CI environments. It reads configuration from
-ci-secrets.yaml and generates necessary passwords and keys automatically.
+This script creates secrets in a backend store (Kubernetes Secrets, AWS Parameter Store,
+or GCP Secret Manager) for use with External Secrets Operator in CI environments. It reads
+configuration from ci-secrets.yaml and generates necessary passwords and keys automatically.
 
 The script supports three modes:
 - Create new secrets (default): Only creates secrets that don't exist
@@ -24,10 +25,12 @@ Note: TLS secrets are now managed by cert-manager and are not created by this sc
 Backends:
 - Kubernetes (default): Creates Kubernetes Secrets directly
 - AWS Parameter Store: Creates SecureString parameters in AWS SSM
+- GCP Secret Manager: Creates JSON-encoded secrets in Google Cloud Secret Manager
 
 Usage:
     uv run create-ci-secrets.py --context k3d-dev [--dry-run] [--namespace secret-store]
     uv run create-ci-secrets.py --backend aws-ssm --region eu-west-2 [--dry-run]
+    uv run create-ci-secrets.py --backend gcp-sm --project-id my-gcp-project [--dry-run]
     uv run create-ci-secrets.py --context k3d-dev --merge-keys [--dry-run]
 """
 
@@ -56,12 +59,22 @@ except ImportError:
     boto3 = None
     ClientError = None
 
+try:
+    import google.auth
+    from google.api_core import exceptions as gcp_exceptions
+    from google.cloud import secretmanager
+except ImportError:
+    google = None
+    gcp_exceptions = None
+    secretmanager = None
+
 console = Console()
 
 
 class BackendType(str, Enum):
     kubernetes = "kubernetes"
     aws_ssm = "aws-ssm"
+    gcp_sm = "gcp-sm"
 
 
 class MissingEnvVarError(Exception):
@@ -96,6 +109,7 @@ class SecretGenerator:
         alphabet = string.ascii_uppercase + string.digits  # 36 chars
         random_part = "".join(secrets.choice(alphabet) for _ in range(16))
         return f"AKIA{random_part}"
+
 
 class SecretsBackend(abc.ABC):
     """Abstract base class for secrets backends."""
@@ -168,8 +182,8 @@ class KubernetesBackend(SecretsBackend):
             raise
 
     def delete_secret(self, secret_name: str, dry_run: bool):
-        # dry_run check handled by caller usually, but safe to add here
-        if dry_run: return
+        if dry_run:
+            return
         try:
             self.v1.delete_namespaced_secret(name=secret_name, namespace=self.namespace)
         except ApiException as e:
@@ -216,7 +230,7 @@ class AWSParameterStoreBackend(SecretsBackend):
         return f"{self.prefix}{secret_name}"
 
     def ensure_store(self, dry_run: bool):
-        pass # SSM doesn't need namespace setup
+        pass  # SSM doesn't need namespace setup
 
     def secret_exists(self, secret_name: str) -> bool:
         try:
@@ -225,8 +239,8 @@ class AWSParameterStoreBackend(SecretsBackend):
         except self.ssm.exceptions.ParameterNotFound:
             return False
         except ClientError as e:
-           console.print(f"[red]Error checking parameter existence: {e}[/red]")
-           raise
+            console.print(f"[red]Error checking parameter existence: {e}[/red]")
+            raise
 
     def get_secret_data(self, secret_name: str) -> Dict[str, str]:
         try:
@@ -236,21 +250,121 @@ class AWSParameterStoreBackend(SecretsBackend):
             return {}
 
     def delete_secret(self, secret_name: str, dry_run: bool):
-        if dry_run: return
+        if dry_run:
+            return
         try:
             self.ssm.delete_parameter(Name=self._get_name(secret_name))
         except self.ssm.exceptions.ParameterNotFound:
             pass
 
     def create_secret(self, secret_name: str, data: Dict[str, str], dry_run: bool):
-        if dry_run: return
+        if dry_run:
+            return
         self.ssm.put_parameter(
             Name=self._get_name(secret_name),
             Value=json.dumps(data),
             Type="SecureString",
             # Can't use Overwrite=True and Tags together
             Overwrite=False,
-            Tags=self.tags
+            Tags=self.tags,
+        )
+
+
+class GCPSecretManagerBackend(SecretsBackend):
+    def __init__(self, project_id: Optional[str] = None, prefix: str = "", location: Optional[str] = None):
+        if secretmanager is None:
+            console.print(
+                f"[red]Error: 'google-cloud-secret-manager' module is required for "
+                f"'{BackendType.gcp_sm.value}' backend.[/red]"
+            )
+            sys.exit(1)
+
+        if not project_id:
+            try:
+                _, project_id = google.auth.default()
+            except Exception as e:
+                console.print(f"[red]Error: Failed to load GCP default credentials: {e}[/red]")
+                sys.exit(1)
+
+        if not project_id:
+            console.print(
+                "[red]Error: Could not determine GCP project ID from auth config. Pass --project-id explicitly.[/red]"
+            )
+            sys.exit(1)
+
+        self.project_id = project_id
+        self.parent = f"projects/{project_id}"
+        self.prefix = prefix
+        self.location = location
+        self.labels = {
+            "managed-by": "k8tre-create-ci-secrets",
+        }
+
+        try:
+            self.client = secretmanager.SecretManagerServiceClient()
+        except Exception as e:
+            console.print(f"[red]Error: Failed to initialize GCP Secret Manager client: {e}[/red]")
+            sys.exit(1)
+
+    def _get_secret_id(self, secret_name: str) -> str:
+        # GCP secret IDs only allow letters, numbers, hyphens, and underscores
+        return f"{self.prefix}{secret_name}"
+
+    def _get_secret_path(self, secret_name: str) -> str:
+        return f"{self.parent}/secrets/{self._get_secret_id(secret_name)}"
+
+    def ensure_store(self, dry_run: bool):
+        pass  # Secret Manager doesn't need namespace setup
+
+    def secret_exists(self, secret_name: str) -> bool:
+        try:
+            self.client.get_secret(request={"name": self._get_secret_path(secret_name)})
+            return True
+        except gcp_exceptions.NotFound:
+            return False
+
+    def get_secret_data(self, secret_name: str) -> Dict[str, str]:
+        version_path = f"{self._get_secret_path(secret_name)}/versions/latest"
+        try:
+            response = self.client.access_secret_version(request={"name": version_path})
+            return json.loads(response.payload.data.decode("UTF-8"))
+        except gcp_exceptions.NotFound:
+            return {}
+
+    def delete_secret(self, secret_name: str, dry_run: bool):
+        if dry_run:
+            return
+        try:
+            self.client.delete_secret(request={"name": self._get_secret_path(secret_name)})
+        except gcp_exceptions.NotFound:
+            pass
+
+    def create_secret(self, secret_name: str, data: Dict[str, str], dry_run: bool):
+        if dry_run:
+            return
+
+        if self.location:
+            replication = {"user_managed": {"replicas": [{"location": self.location}]}}
+        else:
+            replication = {"automatic": {}}
+
+        secret = self.client.create_secret(
+            request={
+                "parent": self.parent,
+                "secret_id": self._get_secret_id(secret_name),
+                "secret": {
+                    "replication": replication,
+                    "labels": self.labels,
+                },
+            }
+        )
+
+        payload = json.dumps(data).encode("UTF-8")
+        self.client.add_secret_version(
+            request={
+                "parent": secret.name,
+                "payload": {"data": payload},
+            }
         )
 
 
@@ -575,6 +689,11 @@ class CISecretsManager:
                 console.print(
                     f"[cyan]kubectl get secrets -n {self.backend.namespace} --context={self.backend.context}[/cyan]"
                 )
+            elif isinstance(self.backend, GCPSecretManagerBackend):
+                console.print("\nTo verify the secrets, run:")
+                console.print(
+                    f"[cyan]gcloud secrets list --project={self.backend.project_id} --filter='labels.managed-by=k8tre-create-ci-secrets'[/cyan]"
+                )
 
             if self.generated_values:
                 console.print(
@@ -618,8 +737,18 @@ def main(
         ),
     ] = False,
     backend: Annotated[BackendType, typer.Option(help="Backend to use")] = BackendType.kubernetes,
-    region: Annotated[Optional[str], typer.Option(help="AWS backend: AWS Region (optional if configured in environment/profile)")] = None,
-    prefix: Annotated[str, typer.Option(help="AWS backend: Prefix for AWS SSM parameters")] = "",
+    region: Annotated[
+        Optional[str],
+        typer.Option(help="AWS backend: AWS Region; GCP backend: Replication location (default: automatic)"),
+    ] = None,
+    prefix: Annotated[
+        str,
+        typer.Option(help="AWS/GCP backend: Prefix for secret names"),
+    ] = "",
+    project_id: Annotated[
+        Optional[str],
+        typer.Option(help="GCP backend: GCP Project ID (defaults to current auth config / ADC)"),
+    ] = None,
     config: Annotated[
         str,
         typer.Option(
@@ -633,6 +762,8 @@ def main(
     Examples:
       uv run create-ci-secrets.py --context k3d-dev
       uv run create-ci-secrets.py --backend aws-ssm --region eu-west-2
+      uv run create-ci-secrets.py --backend gcp-sm --project-id my-gcp-project
+      uv run create-ci-secrets.py --backend gcp-sm --project-id my-gcp-project --region europe-west2 --prefix ci-
       uv run create-ci-secrets.py --context k3d-dev --dry-run
       uv run create-ci-secrets.py --context k3d-dev --overwrite
       uv run create-ci-secrets.py --context k3d-dev --merge-keys
@@ -653,6 +784,12 @@ def main(
     secrets_backend: SecretsBackend
     if backend == BackendType.aws_ssm:
         secrets_backend = AWSParameterStoreBackend(region=region, prefix=prefix)
+    elif backend == BackendType.gcp_sm:
+        secrets_backend = GCPSecretManagerBackend(
+            project_id=project_id,
+            prefix=prefix,
+            location=region,
+        )
     elif backend == BackendType.kubernetes:
         if not context:
             console.print("[red]Error: --context is required for kubernetes backend[/red]")

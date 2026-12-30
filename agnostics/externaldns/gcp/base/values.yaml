@@ -1,0 +1,33 @@
+provider:
+  name: google
+
+extraArgs:
+  - --google-project=${PROJECT_ID}
+  # Only manage the private Cloud DNS zone (public wildcard DNS pointing to the
+  # static external Gateway IP is managed externally)
+  - --google-zone-visibility=private
+  # Only publish internal-gateway's VPC-internal IP (not external-gateway's public IP)
+  - --gateway-label-filter=app.kubernetes.io/component=gateway
+
+domainFilters:
+  - ${DOMAIN}
+
+serviceAccount:
+  create: true
+  # Must match the direct KSA IAM binding in k8tre-gcp (externaldns/externaldns-sa)
+  name: externaldns-sa
+
+sources:
+  - gateway-httproute
+  - service
+  - pod
+
+rbac:
+  create: true
+  additionalPermissions:
+    - apiGroups: ["gateway.networking.k8s.io"]
+      resources: ["httproutes", "grpcroutes", "gateways"]
+      verbs: ["get", "watch", "list"]
+
+policy: sync
+txtOwnerId: externaldns
